@@ -1,6 +1,6 @@
-# [Project name]
+# Eco World
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A 3D browser game where you spawn in a barren void, plant trees, collect scattered trash, and sort it into the correct recycling bins to save the planet.
 
 ## Run & Operate
 
@@ -19,18 +19,36 @@ _Replace the heading above with the project's name, and this line with one sente
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
+- 3D: React Three Fiber + Drei + Three.js
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/eco-game/src/game/` — all game components and logic
+  - `GameContext.tsx` — global game state (score, trees, trash, held item)
+  - `Player.tsx` — player movement, keyboard controls, interaction logic
+  - `Scene.tsx` — R3F Canvas setup, lighting, world assembly
+  - `TreeSystem.tsx` — seed spots + growing trees
+  - `TrashItems.tsx` — scattered trash collectibles
+  - `RecycleBins.tsx` — 4 recycling bins (plastic/paper/glass/metal)
+  - `Ground.tsx` — dynamic ground that greens as trees are planted
+  - `StarField.tsx` — space background stars
+  - `HUD.tsx` — DOM overlay (score, held item, messages, controls)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Pure frontend game — no backend or DB needed. All state is in React (GameContext).
+- Interaction via keyboard E key — player position is tracked each frame; proximity checks happen in useFrame.
+- Tree growth via incremental delta accumulation in useFrame (no timers).
+- Ground color interpolates from dark gray → green as more trees are planted.
+- WebGL requires hardware acceleration — the Replit preview iframe may show a context error; open in a real browser for full experience.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- WASD / arrow keys to move, Space to jump, E to interact
+- Pick up 12 trash items (plastic, paper, glass, metal) scattered around the map
+- Sort each into the correct colored recycling bin (+10 correct, -5 wrong)
+- Plant 8 trees at seed spots around the map (+5 each)
+- Win when all trash is sorted and all trees planted
 
 ## User preferences
 
@@ -38,7 +56,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- WebGL context errors in the screenshot tool are expected (headless env, no GPU). The game works in a real browser.
+- Never use `Math.random()` directly in JSX/render; always pre-calculate with useMemo.
+- Shadow map type must be `THREE.PCFShadowMap` (PCFSoftShadowMap was deprecated in Three.js r169+).
 
 ## Pointers
 
