@@ -3,94 +3,74 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Text } from "@react-three/drei";
 import { useGame } from "./GameContext";
-import { BIN_LABELS } from "./types";
 
 const BINS = [
-  { id: "bin-plastic", type: "plastic" as const, position: [-4, 0, -6] as [number,number,number], color: "#1565C0", label: "♻ Plastic" },
-  { id: "bin-paper",   type: "paper"   as const, position: [0,  0, -6] as [number,number,number], color: "#F9A825", label: "♻ Paper"   },
-  { id: "bin-glass",   type: "glass"   as const, position: [4,  0, -6] as [number,number,number], color: "#2E7D32", label: "♻ Glass"   },
-  { id: "bin-metal",   type: "metal"   as const, position: [8,  0, -6] as [number,number,number], color: "#616161", label: "♻ Metal"   },
+  { type: "plastic", position: [-4, 0, -6] as [number,number,number], color: "#1565C0", lid: "#0D47A1", icon: "♻ Plastic" },
+  { type: "paper",   position: [0,  0, -6] as [number,number,number], color: "#F57F17", lid: "#E65100", icon: "♻ Paper"   },
+  { type: "glass",   position: [4,  0, -6] as [number,number,number], color: "#2E7D32", lid: "#1B5E20", icon: "♻ Glass"   },
+  { type: "metal",   position: [8,  0, -6] as [number,number,number], color: "#424242", lid: "#212121", icon: "♻ Metal"   },
 ];
 
-interface BinMeshProps {
-  id: string;
-  type: string;
-  position: [number, number, number];
-  color: string;
-  label: string;
+function BinMesh({ type, position, color, lid, icon, playerPos }: {
+  type: string; position: [number,number,number]; color: string; lid: string; icon: string;
   playerPos: THREE.Vector3;
-  onDeposit: (type: string) => void;
-}
-
-function BinMesh({ type, position, color, label, playerPos, onDeposit }: BinMeshProps) {
-  const meshRef = useRef<THREE.Mesh>(null);
+}) {
+  const groupRef = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false);
-  const pos = new THREE.Vector3(...position);
-  const { heldTrash } = useGame();
+  const posVec = useRef(new THREE.Vector3(...position)).current;
+  const { heldTrash, depositTrash } = useGame();
 
   useFrame(() => {
-    if (!meshRef.current) return;
-    const dist = playerPos.distanceTo(pos);
-    const isNear = dist < 3.5;
-    if (isNear !== near) setNear(isNear);
+    const dist = playerPos.distanceTo(posVec);
+    setNear(dist < 3.5);
   });
 
   const isCorrect = heldTrash?.type === type;
+  const canDeposit = near && !!heldTrash;
 
   return (
-    <group position={position}>
-      <mesh ref={meshRef} position={[0, 0.6, 0]} castShadow>
-        <cylinderGeometry args={[0.5, 0.55, 1.2, 8]} />
+    <group ref={groupRef} position={position}>
+      {/* Body */}
+      <mesh position={[0, 0.6, 0]} castShadow>
+        <cylinderGeometry args={[0.44, 0.5, 1.15, 10]} />
         <meshStandardMaterial
           color={color}
-          emissive={near && heldTrash ? color : "#000000"}
-          emissiveIntensity={near && heldTrash ? (isCorrect ? 0.6 : 0.2) : 0}
-          roughness={0.3}
-          metalness={0.2}
+          emissive={canDeposit ? color : "#000"}
+          emissiveIntensity={canDeposit ? (isCorrect ? 0.5 : 0.15) : 0}
+          roughness={0.4} metalness={0.15}
         />
       </mesh>
-      <mesh position={[0, 1.25, 0]}>
-        <cylinderGeometry args={[0.55, 0.5, 0.1, 8]} />
-        <meshStandardMaterial color={color} />
+      {/* Lid */}
+      <mesh position={[0, 1.23, 0]} castShadow>
+        <cylinderGeometry args={[0.47, 0.44, 0.1, 10]} />
+        <meshStandardMaterial color={lid} roughness={0.4} metalness={0.2} />
       </mesh>
-      <Text position={[0, 1.8, 0]} fontSize={0.35} color="white" anchorX="center" anchorY="middle">
-        {label}
+      {/* Label */}
+      <mesh position={[0, 0.6, 0.45]} rotation={[0, 0, 0]}>
+        <boxGeometry args={[0.5, 0.3, 0.01]} />
+        <meshStandardMaterial color="white" roughness={0.9} />
+      </mesh>
+      <Text position={[0, 2.1, 0]} fontSize={0.33} color="white" anchorX="center" anchorY="middle"
+        outlineWidth={0.02} outlineColor="#000">
+        {icon}
       </Text>
-      {near && heldTrash && (
-        <Text
-          position={[0, 2.3, 0]}
-          fontSize={0.32}
-          color={isCorrect ? "#4CAF50" : "#FF9800"}
-          anchorX="center"
-          anchorY="middle"
-        >
-          {isCorrect ? "[E] Correct bin!" : `[E] Drop here (-5)`}
+      {canDeposit && (
+        <Text position={[0, 2.55, 0]} fontSize={0.32}
+          color={isCorrect ? "#69F0AE" : "#FF8A65"}
+          anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#000">
+          {isCorrect ? "[E] ✓ Correct!" : "[E] ✗ -5pts"}
         </Text>
       )}
+      {canDeposit && isCorrect && <pointLight color={color} intensity={2} distance={5} />}
     </group>
   );
 }
 
-interface RecycleBinsProps {
-  playerPos: THREE.Vector3;
-}
-
-export default function RecycleBins({ playerPos }: RecycleBinsProps) {
-  const { depositTrash } = useGame();
-
+export default function RecycleBins({ playerPos }: { playerPos: THREE.Vector3 }) {
   return (
     <>
-      {BINS.map(bin => (
-        <BinMesh
-          key={bin.id}
-          id={bin.id}
-          type={bin.type}
-          position={bin.position}
-          color={bin.color}
-          label={bin.label}
-          playerPos={playerPos}
-          onDeposit={depositTrash}
-        />
+      {BINS.map(b => (
+        <BinMesh key={b.type} {...b} playerPos={playerPos} />
       ))}
     </>
   );

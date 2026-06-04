@@ -1,0 +1,1 @@
+- [WebGL & shadow map](webgl-notes.md) — WebGL context errors in screenshot tool are expected (no GPU); use PCFShadowMap not PCFSoftShadowMap.
