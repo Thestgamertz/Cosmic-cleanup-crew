@@ -12,6 +12,7 @@ import MetalItems from "./MetalItems";
 import Zombies from "./Zombies";
 import Boss from "./Boss";
 import { useGame } from "./GameContext";
+import type { CharacterType, Level } from "./types";
 
 enum Controls {
   forward  = "forward",
@@ -33,7 +34,24 @@ const KEY_MAP = [
   { name: Controls.fire,     keys: ["KeyF"] },
 ];
 
-function GameWorld() {
+// Per-level lighting/atmosphere settings
+const LEVEL_LIGHTING: Record<Level, {
+  ambient: string; ambientI: number; sun: string; sky: string;
+  fog: string; fogN: number; fogF: number; sunPos: [number, number, number];
+}> = {
+  1: { ambient: "#B2DFDB", ambientI: 0.4,  sun: "#E0F7E0", sky: "#050A10", fog: "#050A10", fogN: 55, fogF: 110, sunPos: [10, 20, 10] },
+  2: { ambient: "#4A6E4E", ambientI: 0.25, sun: "#B0BEC5", sky: "#0A100A", fog: "#060C06", fogN: 40, fogF: 80,  sunPos: [10, 20, 10] },
+  3: { ambient: "#4A4A20", ambientI: 0.22, sun: "#D4A017", sky: "#0A0A04", fog: "#080802", fogN: 38, fogF: 75,  sunPos: [8, 18, 8]  },
+  4: { ambient: "#5A2020", ambientI: 0.2,  sun: "#FF3D00", sky: "#0A0202", fog: "#060100", fogN: 35, fogF: 68,  sunPos: [5, 15, 5]  },
+  5: { ambient: "#2A1040", ambientI: 0.15, sun: "#FF6F00", sky: "#060008", fog: "#030006", fogN: 40, fogF: 80,  sunPos: [5, 15, 5]  },
+};
+
+// Speed multiplier per level for trash monsters
+const MONSTER_SPEED: Record<Level, number> = {
+  1: 1.0, 2: 1.0, 3: 1.35, 4: 1.6, 5: 1.0,
+};
+
+function GameWorld({ character }: { character: CharacterType }) {
   const [playerPos, setPlayerPos] = useState(() => new THREE.Vector3(0, 0.55, 0));
   const { level } = useGame();
   const shootRef = useRef<((pos: THREE.Vector3, rot: number) => void) | null>(null);
@@ -43,33 +61,39 @@ function GameWorld() {
     setPlayerPos(pos.clone());
   }, []);
 
-  const ambientColor = level === 3 ? "#6E4E2E" : level === 2 ? "#4A6E4E" : "#B2DFDB";
-  const ambientIntensity = level === 3 ? 0.2 : level === 2 ? 0.25 : 0.4;
-  const sunColor = level === 3 ? "#FF6F00" : level === 2 ? "#B0BEC5" : "#E0F7E0";
-  const skyColor = level === 3 ? "#0A0500" : level === 2 ? "#0A100A" : "#050A10";
-  const fogColor = level === 3 ? "#0A0500" : level === 2 ? "#060C06" : "#050A10";
-  const fogNear = level === 2 ? 40 : 55;
-  const fogFar = level === 2 ? 80 : 110;
+  const lt = LEVEL_LIGHTING[level];
+  const isMonsterLevel = level === 2 || level === 3 || level === 4;
 
   return (
     <>
-      <color attach="background" args={[skyColor]} />
-      <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
-      <ambientLight intensity={ambientIntensity} color={ambientColor} />
+      <color attach="background" args={[lt.sky]} />
+      <fog attach="fog" args={[lt.fog, lt.fogN, lt.fogF]} />
+      <ambientLight intensity={lt.ambientI} color={lt.ambient} />
       <directionalLight
-        position={level === 3 ? [5, 15, 5] : [10, 20, 10]}
-        intensity={level === 3 ? 0.8 : 1.2}
+        position={lt.sunPos}
+        intensity={level >= 4 ? 0.7 : level >= 2 ? 0.9 : 1.2}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        color={sunColor}
+        color={lt.sun}
       />
-      {level === 2 && <pointLight position={[0, 5, 0]} intensity={0.5} color="#FF1744" distance={30} />}
-      {level === 3 && <pointLight position={[0, 3, -35]} intensity={2} color="#FF1744" distance={25} />}
+
+      {/* Accent lights per level */}
+      {level >= 2 && <pointLight position={[0, 5, 0]} intensity={0.5} color="#FF1744" distance={30} />}
+      {level >= 3 && <pointLight position={[20, 4, -20]} intensity={0.6} color="#FF6D00" distance={28} />}
+      {level >= 4 && (
+        <>
+          <pointLight position={[-20, 4, 20]}  intensity={0.7} color="#D50000" distance={28} />
+          <pointLight position={[20,  4, 20]}  intensity={0.7} color="#FF3D00" distance={28} />
+          <pointLight position={[-20, 4, -20]} intensity={0.7} color="#D50000" distance={28} />
+        </>
+      )}
+      {level === 5 && <pointLight position={[0, 4, -20]} intensity={1.2} color="#AA00FF" distance={35} />}
 
       <StarField />
       <Environment />
 
       <Player
+        character={character}
         onPositionChange={handlePosition}
         shootRef={shootRef}
         rocketRef={rocketRef}
@@ -83,14 +107,18 @@ function GameWorld() {
         </>
       )}
 
-      {level === 2 && (
+      {isMonsterLevel && (
         <>
           <MetalItems playerPos={playerPos} />
-          <Zombies playerPos={playerPos} shootRef={shootRef} />
+          <Zombies
+            playerPos={playerPos}
+            shootRef={shootRef}
+            speedMultiplier={MONSTER_SPEED[level]}
+          />
         </>
       )}
 
-      {level === 3 && (
+      {level === 5 && (
         <>
           <MetalItems playerPos={playerPos} />
           <Boss playerPos={playerPos} rocketRef={rocketRef} />
@@ -100,7 +128,11 @@ function GameWorld() {
   );
 }
 
-export default function Scene() {
+interface SceneProps {
+  character: CharacterType;
+}
+
+export default function Scene({ character }: SceneProps) {
   return (
     <KeyboardControls map={KEY_MAP}>
       <Canvas
@@ -108,7 +140,7 @@ export default function Scene() {
         camera={{ fov: 70, near: 0.1, far: 200, position: [0, 10, 15] }}
         style={{ width: "100%", height: "100%" }}
       >
-        <GameWorld />
+        <GameWorld character={character} />
       </Canvas>
     </KeyboardControls>
   );

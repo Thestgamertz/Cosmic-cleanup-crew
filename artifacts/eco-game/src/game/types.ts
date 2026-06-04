@@ -1,7 +1,8 @@
 export type TrashType = "plastic" | "paper" | "glass" | "metal";
 export type BinType = "plastic" | "paper" | "glass" | "metal";
-export type Weapon = "none" | "shotgun" | "rocketLauncher";
-export type Level = 1 | 2 | 3;
+export type Weapon = "none" | "shotgun" | "pistol" | "machineGun" | "rocketLauncher";
+export type Level = 1 | 2 | 3 | 4 | 5;
+export type CharacterType = "alex" | "crewmate" | "steve" | "adventurer";
 
 export interface TrashItem {
   id: string;
@@ -32,6 +33,7 @@ export interface ZombieState {
   id: string;
   spawnPosition: [number, number, number];
   dead: boolean;
+  elite?: boolean;
 }
 
 export const BIN_COLORS: Record<BinType, string> = {
@@ -53,4 +55,8 @@ export const TRASH_LABELS: Record<TrashType, string> = {
   paper:   "Cardboard Box",
   glass:   "Glass Bottle",
   metal:   "Metal Can",
+};
+
+export const WEAPON_METAL_COST: Record<Level, number> = {
+  1: 0, 2: 5, 3: 8, 4: 15, 5: 30,
 };
