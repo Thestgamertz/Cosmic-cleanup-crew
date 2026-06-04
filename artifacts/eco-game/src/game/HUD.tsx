@@ -51,7 +51,7 @@ export default function HUD() {
         borderRadius: 10, padding: "12px 18px", color: "#A5D6A7", minWidth: 190,
       }}>
         <div style={{ fontSize: 11, color: "#80CBC4", letterSpacing: 2, marginBottom: 4 }}>
-          LEVEL {level} {level === 1 ? "— ECO RESCUE" : level === 2 ? "— ZOMBIE HUNT" : "— FINAL BOSS"}
+          LEVEL {level} {level === 1 ? "— ECO RESCUE" : level === 2 ? "— TRASH ATTACK" : "— BOSS FIGHT"}
         </div>
         <div style={{ fontSize: 22, fontWeight: "bold", color: "#69F0AE" }}>Score: {score}</div>
 
@@ -65,7 +65,7 @@ export default function HUD() {
 
         {level === 2 && (
           <>
-            <div style={{ fontSize: 12, marginTop: 5, color: "#EF9A9A" }}>🧟 Zombies: {aliveZombies} remaining</div>
+            <div style={{ fontSize: 12, marginTop: 5, color: "#CDDC39" }}>🗑️ Trash Monsters: {aliveZombies} remaining</div>
             <MetalProgress collected={metalCount} needed={5} />
             {weapon !== "none" && (
               <div style={{ fontSize: 12, marginTop: 4, color: "#90A4AE", fontWeight: "bold" }}>
@@ -77,8 +77,8 @@ export default function HUD() {
 
         {level === 3 && (
           <>
-            <div style={{ fontSize: 12, marginTop: 5, color: "#EF9A9A" }}>
-              👾 Boss HP: {bossHealth} / 10
+            <div style={{ fontSize: 12, marginTop: 5, color: "#76FF03" }}>
+              🗑️ Trash Boss HP: {bossHealth} / 10
             </div>
             <MetalProgress collected={metalCount} needed={25} />
             {weapon !== "none" && (
@@ -184,7 +184,7 @@ export default function HUD() {
               {level === 1 ? "🌍" : level === 2 ? "💪" : "🏆"}
             </div>
             <div style={{ fontSize: 26, fontWeight: "bold", color: level === 3 ? "#CE93D8" : "#69F0AE", marginTop: 12 }}>
-              {level === 1 ? "Planet Saved!" : level === 2 ? "Zombies Defeated!" : "🎉 YOU WIN! World Saved!"}
+              {level === 1 ? "Planet Saved!" : level === 2 ? "Trash Monsters Defeated!" : "🎉 YOU WIN! World Saved!"}
             </div>
             <div style={{ fontSize: 15, marginTop: 8 }}>Score: <strong>{score}</strong></div>
             {level < 3 ? (

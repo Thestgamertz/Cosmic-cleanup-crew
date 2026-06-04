@@ -4,16 +4,11 @@ import { useFrame } from "@react-three/fiber";
 import { Text } from "@react-three/drei";
 import { useGame } from "./GameContext";
 
-const BOSS_POSITION = new THREE.Vector3(0, 0, -35);
+const BOSS_START = new THREE.Vector3(0, 0, -35);
 
 interface BossProjectile {
   id: string;
-  pos: THREE.Vector3;
   dir: THREE.Vector3;
-}
-
-export interface RocketRef {
-  fire: (from: THREE.Vector3, dir: THREE.Vector3) => void;
 }
 
 interface BossProps {
@@ -23,25 +18,31 @@ interface BossProps {
 
 export default function Boss({ playerPos, rocketRef }: BossProps) {
   const { bossHealth, damageBoss, damagePlayer, weapon } = useGame();
+
+  // Boss position tracked as ref (moves toward player)
+  const bossPos = useRef(BOSS_START.clone());
+
   const [projectiles, setProjectiles] = useState<BossProjectile[]>([]);
   const projRefs = useRef<{ [id: string]: THREE.Mesh }>({});
   const projPositions = useRef<{ [id: string]: THREE.Vector3 }>({});
-  const shootCooldown = useRef(3);
+  const shootCooldown = useRef(2.5);
+
   const rocketPositions = useRef<{ [id: string]: THREE.Vector3 }>({});
   const rocketDirs = useRef<{ [id: string]: THREE.Vector3 }>({});
   const rocketMeshRefs = useRef<{ [id: string]: THREE.Mesh }>({});
   const [rockets, setRockets] = useState<{ id: string }[]>([]);
-  const bossRef = useRef<THREE.Group>(null);
-  const bobTime = useRef(0);
   const rocketIdCounter = useRef(0);
 
-  // Expose rocket-fire function to parent
-  rocketRef.current = (from: THREE.Vector3, dir: THREE.Vector3) => {
+  const bossRef = useRef<THREE.Group>(null);
+  const bobTime = useRef(0);
+
+  // Expose rocket-fire to parent
+  rocketRef.current = (from: THREE.Vector3, _dir: THREE.Vector3) => {
     if (weapon !== "rocketLauncher") return;
     const id = `rocket-${++rocketIdCounter.current}`;
-    const rocketDir = BOSS_POSITION.clone().sub(from).normalize();
+    const towardBoss = bossPos.current.clone().sub(from).normalize();
     rocketPositions.current[id] = from.clone();
-    rocketDirs.current[id] = rocketDir;
+    rocketDirs.current[id] = towardBoss;
     setRockets(prev => [...prev, { id }]);
   };
 
@@ -49,21 +50,33 @@ export default function Boss({ playerPos, rocketRef }: BossProps) {
     if (bossHealth <= 0) return;
     bobTime.current += delta;
 
-    // Animate boss
-    if (bossRef.current) {
-      bossRef.current.rotation.y += delta * 0.5;
-      bossRef.current.position.y = Math.sin(bobTime.current * 1.5) * 0.3;
-      bossRef.current.lookAt(new THREE.Vector3(playerPos.x, 2, playerPos.z));
+    // Boss follows player
+    const toPlayer = playerPos.clone().sub(bossPos.current);
+    const dist = toPlayer.length();
+    if (dist > 4) {
+      toPlayer.y = 0;
+      toPlayer.normalize();
+      bossPos.current.addScaledVector(toPlayer, 2.5 * delta);
     }
 
-    // Boss shoots at player
+    // Update boss mesh position
+    if (bossRef.current) {
+      bossRef.current.position.set(
+        bossPos.current.x,
+        bossPos.current.y + Math.sin(bobTime.current * 1.2) * 0.25 + 2,
+        bossPos.current.z
+      );
+      bossRef.current.lookAt(new THREE.Vector3(playerPos.x, bossRef.current.position.y, playerPos.z));
+    }
+
+    // Boss shoots trash bullets at player
     shootCooldown.current -= delta;
     if (shootCooldown.current <= 0) {
-      shootCooldown.current = 3;
-      const dir = playerPos.clone().sub(BOSS_POSITION).normalize();
+      shootCooldown.current = 2.5;
+      const dir = playerPos.clone().sub(bossPos.current).normalize();
       const id = `bproj-${Date.now()}`;
-      projPositions.current[id] = BOSS_POSITION.clone();
-      setProjectiles(prev => [...prev, { id, pos: BOSS_POSITION.clone(), dir }]);
+      projPositions.current[id] = bossPos.current.clone().setY(bossPos.current.y + 2);
+      setProjectiles(prev => [...prev, { id, dir }]);
     }
 
     // Move boss projectiles
@@ -72,23 +85,26 @@ export default function Boss({ playerPos, rocketRef }: BossProps) {
       prev.forEach(p => {
         const pos = projPositions.current[p.id];
         if (!pos) return;
-        pos.addScaledVector(p.dir, 12 * delta);
+        pos.addScaledVector(p.dir, 11 * delta);
         const mesh = projRefs.current[p.id];
         if (mesh) mesh.position.copy(pos);
-        const dist = pos.distanceTo(playerPos);
-        if (dist < 1.5) {
+        const d = pos.distanceTo(playerPos);
+        if (d < 1.5) {
           damagePlayer(20);
           toRemove.push(p.id);
-        } else if (pos.distanceTo(BOSS_POSITION) > 50) {
+        } else if (pos.distanceTo(bossPos.current) > 60) {
           toRemove.push(p.id);
         }
       });
       if (toRemove.length === 0) return prev;
-      toRemove.forEach(id => { delete projPositions.current[id]; delete projRefs.current[id]; });
+      toRemove.forEach(id => {
+        delete projPositions.current[id];
+        delete projRefs.current[id];
+      });
       return prev.filter(p => !toRemove.includes(p.id));
     });
 
-    // Move rockets
+    // Move rockets toward boss
     const rocketToRemove: string[] = [];
     rockets.forEach(r => {
       const pos = rocketPositions.current[r.id];
@@ -97,16 +113,19 @@ export default function Boss({ playerPos, rocketRef }: BossProps) {
       pos.addScaledVector(dir, 20 * delta);
       const mesh = rocketMeshRefs.current[r.id];
       if (mesh) mesh.position.copy(pos);
-      const dist = pos.distanceTo(BOSS_POSITION);
-      if (dist < 3.5) {
+      if (pos.distanceTo(bossPos.current) < 4) {
         damageBoss(1);
         rocketToRemove.push(r.id);
-      } else if (pos.distanceTo(playerPos) > 60) {
+      } else if (pos.distanceTo(playerPos) > 80) {
         rocketToRemove.push(r.id);
       }
     });
     if (rocketToRemove.length > 0) {
-      rocketToRemove.forEach(id => { delete rocketPositions.current[id]; delete rocketDirs.current[id]; delete rocketMeshRefs.current[id]; });
+      rocketToRemove.forEach(id => {
+        delete rocketPositions.current[id];
+        delete rocketDirs.current[id];
+        delete rocketMeshRefs.current[id];
+      });
       setRockets(prev => prev.filter(r => !rocketToRemove.includes(r.id)));
     }
   });
@@ -117,74 +136,110 @@ export default function Boss({ playerPos, rocketRef }: BossProps) {
 
   return (
     <>
-      {/* Boss character */}
-      <group ref={bossRef} position={[BOSS_POSITION.x, BOSS_POSITION.y + 1.5, BOSS_POSITION.z]}>
-        {/* Body */}
+      {/* Big Trash Monster Boss */}
+      <group ref={bossRef} position={[BOSS_START.x, BOSS_START.y + 2, BOSS_START.z]}>
+        {/* Massive body — giant black trash bag */}
         <mesh position={[0, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.9, 0.9, 2.5, 10]} />
-          <meshStandardMaterial color="#B71C1C" roughness={0.6} metalness={0.3} emissive="#7B0000" emissiveIntensity={0.3} />
+          <sphereGeometry args={[1.6, 10, 10]} />
+          <meshStandardMaterial color="#111111" roughness={0.97} />
         </mesh>
-        {/* Head */}
-        <mesh position={[0, 1.8, 0]} castShadow>
-          <sphereGeometry args={[0.85, 12, 12]} />
-          <meshStandardMaterial color="#C62828" roughness={0.5} metalness={0.4} />
+        {/* Large bulges (trash packed inside) */}
+        <mesh position={[0.8, 0.6, 0.6]} castShadow>
+          <sphereGeometry args={[0.55, 7, 7]} />
+          <meshStandardMaterial color="#1A1A1A" roughness={0.99} />
         </mesh>
-        {/* Eyes */}
-        <mesh position={[0.3, 1.95, 0.75]}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-          <meshStandardMaterial color="#FF6F00" emissive="#FF6F00" emissiveIntensity={2} />
+        <mesh position={[-0.75, 0.4, 0.55]} castShadow>
+          <sphereGeometry args={[0.5, 7, 7]} />
+          <meshStandardMaterial color="#191919" roughness={0.99} />
         </mesh>
-        <mesh position={[-0.3, 1.95, 0.75]}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-          <meshStandardMaterial color="#FF6F00" emissive="#FF6F00" emissiveIntensity={2} />
+        <mesh position={[0.3, -0.7, 0.7]} castShadow>
+          <sphereGeometry args={[0.45, 7, 7]} />
+          <meshStandardMaterial color="#1C1C1C" roughness={0.99} />
         </mesh>
-        {/* Horns */}
-        <mesh position={[0.5, 2.6, 0]} rotation={[0, 0, 0.4]}>
-          <coneGeometry args={[0.15, 0.8, 6]} />
-          <meshStandardMaterial color="#4A148C" roughness={0.5} metalness={0.5} />
+        {/* Bag twist top / neck */}
+        <mesh position={[0, 1.65, 0]} castShadow>
+          <cylinderGeometry args={[0.28, 0.45, 0.5, 7]} />
+          <meshStandardMaterial color="#222" roughness={0.9} />
         </mesh>
-        <mesh position={[-0.5, 2.6, 0]} rotation={[0, 0, -0.4]}>
-          <coneGeometry args={[0.15, 0.8, 6]} />
-          <meshStandardMaterial color="#4A148C" roughness={0.5} metalness={0.5} />
+        {/* Giant cardboard box head */}
+        <mesh position={[0, 2.35, 0]} castShadow>
+          <boxGeometry args={[1.3, 1.0, 1.3]} />
+          <meshStandardMaterial color="#6D4C41" roughness={0.95} />
         </mesh>
-        {/* Shoulders/Arms */}
-        <mesh position={[1.3, 0.3, 0]} rotation={[0, 0, 0.3]} castShadow>
-          <capsuleGeometry args={[0.3, 1.2, 4, 8]} />
-          <meshStandardMaterial color="#B71C1C" roughness={0.6} metalness={0.3} />
+        {/* Torn head edges detail */}
+        <mesh position={[0, 2.9, 0]} castShadow>
+          <boxGeometry args={[1.35, 0.18, 1.35]} />
+          <meshStandardMaterial color="#5D4037" roughness={0.98} />
         </mesh>
-        <mesh position={[-1.3, 0.3, 0]} rotation={[0, 0, -0.3]} castShadow>
-          <capsuleGeometry args={[0.3, 1.2, 4, 8]} />
-          <meshStandardMaterial color="#B71C1C" roughness={0.6} metalness={0.3} />
+        {/* Angry glowing toxic eyes */}
+        <mesh position={[0.35, 2.45, 0.67]}>
+          <sphereGeometry args={[0.22, 8, 8]} />
+          <meshStandardMaterial color="#CDDC39" emissive="#CDDC39" emissiveIntensity={3} />
         </mesh>
-        {/* Core glow */}
-        <pointLight color="#FF1744" intensity={2} distance={8} />
+        <mesh position={[-0.35, 2.45, 0.67]}>
+          <sphereGeometry args={[0.22, 8, 8]} />
+          <meshStandardMaterial color="#CDDC39" emissive="#CDDC39" emissiveIntensity={3} />
+        </mesh>
+        {/* Eye glow light */}
+        <pointLight position={[0, 2.45, 0.8]} color="#CDDC39" intensity={3} distance={6} />
+        {/* Massive arms — giant crushed cans */}
+        <mesh position={[2.1, 0.3, 0.2]} rotation={[0.3, 0, 0.7]} castShadow>
+          <cylinderGeometry args={[0.28, 0.28, 1.8, 8]} />
+          <meshStandardMaterial color="#78909C" roughness={0.6} metalness={0.5} />
+        </mesh>
+        <mesh position={[-2.1, 0.3, 0.2]} rotation={[0.3, 0, -0.7]} castShadow>
+          <cylinderGeometry args={[0.28, 0.28, 1.8, 8]} />
+          <meshStandardMaterial color="#78909C" roughness={0.6} metalness={0.5} />
+        </mesh>
+        {/* Claws / fist ends */}
+        <mesh position={[2.85, -0.45, 0.35]} castShadow>
+          <sphereGeometry args={[0.32, 7, 7]} />
+          <meshStandardMaterial color="#546E7A" roughness={0.5} metalness={0.6} />
+        </mesh>
+        <mesh position={[-2.85, -0.45, 0.35]} castShadow>
+          <sphereGeometry args={[0.32, 7, 7]} />
+          <meshStandardMaterial color="#546E7A" roughness={0.5} metalness={0.6} />
+        </mesh>
+        {/* Giant plastic bottle sticking out of back */}
+        <mesh position={[0.5, 0.2, -1.5]} rotation={[0.5, 0, 0.3]} castShadow>
+          <cylinderGeometry args={[0.18, 0.22, 1.1, 8]} />
+          <meshStandardMaterial color="#4CAF50" roughness={0.25} transparent opacity={0.7} />
+        </mesh>
+        {/* Rusty barrel sticking out of side */}
+        <mesh position={[-1.4, -0.3, -0.9]} rotation={[0.4, 0.5, -0.3]} castShadow>
+          <cylinderGeometry args={[0.22, 0.22, 0.9, 8]} />
+          <meshStandardMaterial color="#BF360C" roughness={0.7} metalness={0.3} />
+        </mesh>
+        {/* Glow aura */}
+        <pointLight color="#76FF03" intensity={1.5} distance={10} />
       </group>
 
-      {/* Health bar (Billboard) */}
-      <group position={[BOSS_POSITION.x, BOSS_POSITION.y + 5.5, BOSS_POSITION.z]}>
+      {/* Floating health bar — follows boss */}
+      <group position={[bossPos.current.x, bossPos.current.y + 6.5, bossPos.current.z]}>
         <mesh>
-          <boxGeometry args={[5, 0.4, 0.05]} />
+          <boxGeometry args={[6, 0.45, 0.06]} />
           <meshStandardMaterial color="#212121" />
         </mesh>
-        <mesh position={[-(1 - healthPct) * 2.5, 0, 0.03]} scale={[healthPct, 1, 1]}>
-          <boxGeometry args={[5, 0.38, 0.05]} />
-          <meshStandardMaterial color="#D32F2F" emissive="#B71C1C" emissiveIntensity={0.5} />
+        <mesh position={[-(1 - healthPct) * 3, 0, 0.04]} scale={[healthPct, 1, 1]}>
+          <boxGeometry args={[6, 0.43, 0.06]} />
+          <meshStandardMaterial color="#76FF03" emissive="#558B2F" emissiveIntensity={0.6} />
         </mesh>
-        <Text position={[0, 0.5, 0]} fontSize={0.45} color="white" anchorX="center" anchorY="middle">
-          VILLAIN HP: {bossHealth}/10
+        <Text position={[0, 0.55, 0]} fontSize={0.5} color="white" anchorX="center" anchorY="middle">
+          TRASH BOSS HP: {bossHealth}/10
         </Text>
       </group>
 
-      {/* Boss projectiles */}
+      {/* Boss trash bullets */}
       {projectiles.map(p => (
         <mesh
           key={p.id}
           ref={el => { if (el) projRefs.current[p.id] = el; }}
-          position={p.pos}
+          position={projPositions.current[p.id] ?? new THREE.Vector3()}
         >
-          <sphereGeometry args={[0.22, 8, 8]} />
-          <meshStandardMaterial color="#FF6F00" emissive="#FF6F00" emissiveIntensity={1} />
-          <pointLight color="#FF6F00" intensity={2} distance={3} />
+          {/* Trash bullet — mini trash bag */}
+          <sphereGeometry args={[0.28, 7, 7]} />
+          <meshStandardMaterial color="#1B1B1B" roughness={0.95} />
+          <pointLight color="#CDDC39" intensity={1.5} distance={2.5} />
         </mesh>
       ))}
 
