@@ -38,7 +38,7 @@ function GrassInstances({ count, color, seed }: { count: number; color: string; 
     const rng = makeRng(seed * 73856 + 13);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
-      dummy.position.set((rng() - 0.5) * 84, 0, (rng() - 0.5) * 84);
+      dummy.position.set((rng() - 0.5) * 84, 0.008, (rng() - 0.5) * 84);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
       dummy.scale.set(1, 0.6 + rng() * 0.85, 1);
       dummy.updateMatrix();

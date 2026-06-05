@@ -1,7 +1,7 @@
+// @refresh reset
 import { createContext, useContext, useState, useCallback, useRef } from "react";
 import type { TrashItem, PlantedTree, TreeSeed, ZombieState, MetalItem, Weapon, Level } from "./types";
 import { soundManager } from "./SoundManager";
-
 // ─── Static spawn/position data ───────────────────────────────────────────────
 const TRASH_POSITIONS: [number, number, number][] = [
   [-8,0.3,-5],[10,0.3,3],[-3,0.3,12],[6,0.3,-10],
