@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { KeyboardControls } from "@react-three/drei";
@@ -12,6 +12,7 @@ import MetalItems from "./MetalItems";
 import Zombies from "./Zombies";
 import Boss from "./Boss";
 import { useGame } from "./GameContext";
+import { soundManager } from "./SoundManager";
 import type { CharacterType, Level } from "./types";
 
 enum Controls {
@@ -34,32 +35,34 @@ const KEY_MAP = [
   { name: Controls.fire,     keys: ["KeyF"] },
 ];
 
-// Per-level lighting/atmosphere settings
+// Brighter, more visible lighting per level
 const LEVEL_LIGHTING: Record<Level, {
-  ambient: string; ambientI: number; sun: string; sky: string;
-  fog: string; fogN: number; fogF: number; sunPos: [number, number, number];
+  ambient: string; ambientI: number;
+  sun: string; sunI: number; sunPos: [number, number, number];
+  sky: string; fog: string; fogN: number; fogF: number;
 }> = {
-  1: { ambient: "#B2DFDB", ambientI: 0.4,  sun: "#E0F7E0", sky: "#050A10", fog: "#050A10", fogN: 55, fogF: 110, sunPos: [10, 20, 10] },
-  2: { ambient: "#4A6E4E", ambientI: 0.25, sun: "#B0BEC5", sky: "#0A100A", fog: "#060C06", fogN: 40, fogF: 80,  sunPos: [10, 20, 10] },
-  3: { ambient: "#4A4A20", ambientI: 0.22, sun: "#D4A017", sky: "#0A0A04", fog: "#080802", fogN: 38, fogF: 75,  sunPos: [8, 18, 8]  },
-  4: { ambient: "#5A2020", ambientI: 0.2,  sun: "#FF3D00", sky: "#0A0202", fog: "#060100", fogN: 35, fogF: 68,  sunPos: [5, 15, 5]  },
-  5: { ambient: "#2A1040", ambientI: 0.15, sun: "#FF6F00", sky: "#060008", fog: "#030006", fogN: 40, fogF: 80,  sunPos: [5, 15, 5]  },
+  1: { ambient: "#B2DFDB", ambientI: 0.48, sun: "#E0F7E0", sunI: 1.2, sunPos: [12, 22, 12], sky: "#04090F", fog: "#04090F", fogN: 58, fogF: 115 },
+  2: { ambient: "#90A4AE", ambientI: 0.52, sun: "#CFD8DC", sunI: 1.0, sunPos: [10, 20, 10], sky: "#0C1218", fog: "#0A1016", fogN: 52, fogF: 104 },
+  3: { ambient: "#B0A060", ambientI: 0.45, sun: "#D4B820", sunI: 0.9, sunPos: [8,  18, 8],  sky: "#10100A", fog: "#0E0E08", fogN: 50, fogF: 100 },
+  4: { ambient: "#C07060", ambientI: 0.42, sun: "#FF7043", sunI: 0.85,sunPos: [5,  16, 5],  sky: "#160808", fog: "#120404", fogN: 48, fogF: 96  },
+  5: { ambient: "#9060C0", ambientI: 0.40, sun: "#FF9800", sunI: 0.8, sunPos: [5,  16, 5],  sky: "#0C0818", fog: "#08060E", fogN: 52, fogF: 104 },
 };
 
-// Speed multiplier per level for trash monsters
-const MONSTER_SPEED: Record<Level, number> = {
-  1: 1.0, 2: 1.0, 3: 1.35, 4: 1.6, 5: 1.0,
-};
+const MONSTER_SPEED: Record<Level, number> = { 1: 1.0, 2: 1.0, 3: 1.35, 4: 1.6, 5: 1.0 };
 
 function GameWorld({ character }: { character: CharacterType }) {
   const [playerPos, setPlayerPos] = useState(() => new THREE.Vector3(0, 0.55, 0));
   const { level } = useGame();
   const shootRef = useRef<((pos: THREE.Vector3, rot: number) => void) | null>(null);
   const rocketRef = useRef<((from: THREE.Vector3, dir: THREE.Vector3) => void) | null>(null);
+  const handlePosition = useCallback((pos: THREE.Vector3) => setPlayerPos(pos.clone()), []);
 
-  const handlePosition = useCallback((pos: THREE.Vector3) => {
-    setPlayerPos(pos.clone());
-  }, []);
+  // Background music changes per level
+  useEffect(() => {
+    soundManager.resume();
+    soundManager.startMusic(level);
+    return () => soundManager.stopMusic();
+  }, [level]);
 
   const lt = LEVEL_LIGHTING[level];
   const isMonsterLevel = level === 2 || level === 3 || level === 4;
@@ -70,24 +73,23 @@ function GameWorld({ character }: { character: CharacterType }) {
       <fog attach="fog" args={[lt.fog, lt.fogN, lt.fogF]} />
       <ambientLight intensity={lt.ambientI} color={lt.ambient} />
       <directionalLight
-        position={lt.sunPos}
-        intensity={level >= 4 ? 0.7 : level >= 2 ? 0.9 : 1.2}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        color={lt.sun}
+        position={lt.sunPos} intensity={lt.sunI} castShadow
+        shadow-mapSize={[1024, 1024]} color={lt.sun}
+        shadow-camera-near={0.5} shadow-camera-far={200}
+        shadow-camera-left={-60} shadow-camera-right={60}
+        shadow-camera-top={60} shadow-camera-bottom={-60}
       />
 
-      {/* Accent lights per level */}
-      {level >= 2 && <pointLight position={[0, 5, 0]} intensity={0.5} color="#FF1744" distance={30} />}
-      {level >= 3 && <pointLight position={[20, 4, -20]} intensity={0.6} color="#FF6D00" distance={28} />}
-      {level >= 4 && (
-        <>
-          <pointLight position={[-20, 4, 20]}  intensity={0.7} color="#D50000" distance={28} />
-          <pointLight position={[20,  4, 20]}  intensity={0.7} color="#FF3D00" distance={28} />
-          <pointLight position={[-20, 4, -20]} intensity={0.7} color="#D50000" distance={28} />
-        </>
-      )}
-      {level === 5 && <pointLight position={[0, 4, -20]} intensity={1.2} color="#AA00FF" distance={35} />}
+      {/* Level accent lights — brighter for all levels */}
+      {level === 1 && <hemisphereLight args={["#B2DFDB", "#4CAF50", 0.35]} />}
+      {level >= 2 && <pointLight position={[0, 8, 0]} intensity={1.0} color="#FF3D00" distance={45} />}
+      {level >= 2 && <pointLight position={[25, 5, -25]} intensity={0.8} color="#FF6D00" distance={35} />}
+      {level >= 2 && <pointLight position={[-25, 5, 25]} intensity={0.8} color="#FF6D00" distance={35} />}
+      {level >= 3 && <pointLight position={[25, 5, 25]} intensity={0.7} color="#FFA000" distance={35} />}
+      {level >= 4 && <pointLight position={[-25, 5, -25]} intensity={0.9} color="#D50000" distance={35} />}
+      {level >= 4 && <pointLight position={[0, 5, -30]} intensity={0.8} color="#FF1744" distance={40} />}
+      {level === 5 && <pointLight position={[0, 8, -20]} intensity={1.5} color="#AA00FF" distance={50} />}
+      {level === 5 && <pointLight position={[0, 5, 25]} intensity={0.8} color="#7B1FA2" distance={40} />}
 
       <StarField />
       <Environment />
@@ -110,11 +112,7 @@ function GameWorld({ character }: { character: CharacterType }) {
       {isMonsterLevel && (
         <>
           <MetalItems playerPos={playerPos} />
-          <Zombies
-            playerPos={playerPos}
-            shootRef={shootRef}
-            speedMultiplier={MONSTER_SPEED[level]}
-          />
+          <Zombies playerPos={playerPos} shootRef={shootRef} speedMultiplier={MONSTER_SPEED[level]} />
         </>
       )}
 
@@ -128,16 +126,14 @@ function GameWorld({ character }: { character: CharacterType }) {
   );
 }
 
-interface SceneProps {
-  character: CharacterType;
-}
+interface SceneProps { character: CharacterType; }
 
 export default function Scene({ character }: SceneProps) {
   return (
     <KeyboardControls map={KEY_MAP}>
       <Canvas
         shadows={{ type: THREE.PCFShadowMap }}
-        camera={{ fov: 70, near: 0.1, far: 200, position: [0, 10, 15] }}
+        camera={{ fov: 68, near: 0.1, far: 200, position: [0, 10, 15] }}
         style={{ width: "100%", height: "100%" }}
       >
         <GameWorld character={character} />
